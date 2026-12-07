@@ -25,7 +25,7 @@ import {
 } from "@/lib/projectsModel";
 import { fieldStyle } from "./ProjectShell";
 
-type TaskData = Partial<Pick<Task, "title" | "plannedDate" | "dueDate" | "priority" | "status" | "assignee" | "note">> & { hours?: string | number | null };
+type TaskData = Partial<Pick<Task, "title" | "plannedDate" | "dueDate" | "timeless" | "priority" | "status" | "assignee" | "note">> & { hours?: string | number | null };
 
 type Handlers = {
   onCreateTask: (data: TaskData) => Promise<boolean>;
@@ -53,25 +53,30 @@ function Chip({ label, value, active, warn, onClick }: { label: string; value: s
   );
 }
 
-// Schiebeschalter: bedeutet das Datum "bis dann" (Frist) oder "an dem Tag" (geplant)?
-function DateModeSlider({ planned, onChange }: { planned: boolean; onChange: (planned: boolean) => void }) {
+type DateMode = "bis" | "am" | "zeitlos";
+const DATE_MODES: { value: DateMode; label: string }[] = [
+  { value: "bis", label: "Bis" },
+  { value: "am", label: "Am" },
+  { value: "zeitlos", label: "Zeitlos" },
+];
+
+// Schiebeschalter mit gleitender Markierung
+function Slider<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  const index = options.findIndex((o) => o.value === value);
   return (
-    <div className="relative grid grid-cols-2 shrink-0 w-28 rounded-xl border border-cyan-400/30 bg-black/40 p-0.5" role="radiogroup" aria-label="Art des Datums">
+    <div className="relative grid rounded-xl border border-cyan-400/30 bg-black/40 p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
       <span
-        className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-[10px] bg-cyan-400/25 transition-transform duration-300"
-        style={{ transform: planned ? "translateX(100%)" : "translateX(0)", boxShadow: "0 0 10px rgba(34,211,238,0.35)" }}
+        className="absolute top-0.5 bottom-0.5 left-0.5 rounded-[10px] bg-cyan-400/25 transition-transform duration-300"
+        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${index * 100}%)`, boxShadow: "0 0 10px rgba(34,211,238,0.35)" }}
       />
-      {[
-        { value: false, label: "Bis" },
-        { value: true, label: "Am" },
-      ].map((o) => (
+      {options.map((o) => (
         <button
-          key={o.label}
+          key={o.value}
           type="button"
           role="radio"
-          aria-checked={planned === o.value}
+          aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`relative z-10 text-xs uppercase tracking-wider py-2 ${planned === o.value ? "text-cyan-50" : "text-cyan-300/50"}`}
+          className={`relative z-10 text-xs uppercase tracking-wider py-2 px-1 ${value === o.value ? "text-cyan-50" : "text-cyan-300/50"}`}
         >
           {o.label}
         </button>
@@ -92,8 +97,9 @@ function TaskEditor({ task, busy, handlers, onClose }: { task: Task; busy: boole
     const ok = await handlers.onUpdateTask(task.id, {
       title: draft.title,
       hours,
-      plannedDate: draft.plannedDate,
-      dueDate: draft.dueDate,
+      plannedDate: draft.timeless ? null : draft.plannedDate,
+      dueDate: draft.timeless ? null : draft.dueDate,
+      timeless: draft.timeless,
       priority: draft.priority,
       status: draft.status,
       assignee: draft.assignee,
@@ -105,14 +111,18 @@ function TaskEditor({ task, busy, handlers, onClose }: { task: Task; busy: boole
   return (
     <div className="px-3 pb-3 flex flex-col gap-2 border-t border-cyan-400/10 pt-3">
       <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="hud-input" style={fieldStyle} aria-label="Titel" />
+      <label className="flex items-center gap-2 text-xs text-cyan-200/70 py-1">
+        <input type="checkbox" checked={draft.timeless} onChange={(e) => setDraft({ ...draft, timeless: e.target.checked })} className="w-4 h-4 accent-cyan-400" />
+        Zeitlos (kein Termin nötig)
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <label className={labelClass}>
           Geplant am
-          <input type="date" value={draft.plannedDate ?? ""} onChange={(e) => setDraft({ ...draft, plannedDate: e.target.value || null })} className="hud-input" style={fieldStyle} />
+          <input type="date" disabled={draft.timeless} value={draft.timeless ? "" : (draft.plannedDate ?? "")} onChange={(e) => setDraft({ ...draft, plannedDate: e.target.value || null })} className="hud-input" style={fieldStyle} />
         </label>
         <label className={labelClass}>
           Fällig bis
-          <input type="date" value={draft.dueDate ?? ""} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value || null })} className="hud-input" style={fieldStyle} />
+          <input type="date" disabled={draft.timeless} value={draft.timeless ? "" : (draft.dueDate ?? "")} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value || null })} className="hud-input" style={fieldStyle} />
         </label>
         <label className={labelClass}>
           Dauer (Stunden)
@@ -175,6 +185,7 @@ function TaskRow({
   const overdue = isOverdue(task, today);
   const meta = [
     ...dateLabels(task),
+    task.timeless ? "zeitlos" : null,
     task.hours ? `${task.hours} h` : null,
     task.assignee === "claude" ? "Claude" : null,
     task.status === "in_arbeit" || task.status === "abnahme" ? STATUS_LABEL[task.status] : null,
@@ -207,7 +218,8 @@ export function ProjectDetail({ project, tasks, busy, ...handlers }: { project: 
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState("");
   const [date, setDate] = useState("");
-  const [planned, setPlanned] = useState(false);
+  const [dateMode, setDateMode] = useState<DateMode>("bis");
+  const [assignee, setAssignee] = useState<Task["assignee"]>("timon");
   const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>(null);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
@@ -230,8 +242,8 @@ export function ProjectDetail({ project, tasks, busy, ...handlers }: { project: 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || busy) return;
-    const dates = planned ? { plannedDate: date || null } : { dueDate: date || null };
-    if (await handlers.onCreateTask({ title, hours: hours || null, ...dates })) {
+    const dates = dateMode === "zeitlos" ? { timeless: true } : dateMode === "am" ? { plannedDate: date || null } : { dueDate: date || null };
+    if (await handlers.onCreateTask({ title, hours: hours || null, assignee, ...dates })) {
       setTitle("");
       setHours("");
       setDate("");
@@ -252,13 +264,24 @@ export function ProjectDetail({ project, tasks, busy, ...handlers }: { project: 
       <form onSubmit={add} className="hud-panel rounded-2xl p-3 mb-4">
         <div className="relative z-10 flex flex-col gap-2">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Neue Aufgabe" className="hud-input" style={fieldStyle} />
+          <Slider label="Art des Datums" options={DATE_MODES} value={dateMode} onChange={setDateMode} />
           <div className="flex gap-2">
-            <DateModeSlider planned={planned} onChange={setPlanned} />
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={planned ? "Geplant am" : "Fällig bis"} className="hud-input flex-1" style={fieldStyle} />
-          </div>
-          <div className="flex gap-2">
+            <input
+              type="date"
+              value={dateMode === "zeitlos" ? "" : date}
+              onChange={(e) => setDate(e.target.value)}
+              disabled={dateMode === "zeitlos"}
+              aria-label={dateMode === "am" ? "Geplant am" : "Fällig bis"}
+              className="hud-input flex-1 disabled:opacity-30"
+              style={fieldStyle}
+            />
             <input type="number" inputMode="decimal" min="0" step="0.25" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="Stunden" aria-label="Dauer in Stunden" className="hud-input w-28" style={fieldStyle} />
-            <button type="submit" disabled={busy || !title.trim()} className="hud-btn hud-btn-primary flex-1">
+          </div>
+          <div className="flex gap-2 items-stretch">
+            <div className="flex-1">
+              <Slider label="Wer macht das" options={ASSIGNEES.map((a) => ({ value: a, label: ASSIGNEE_LABEL[a] }))} value={assignee} onChange={setAssignee} />
+            </div>
+            <button type="submit" disabled={busy || !title.trim()} className="hud-btn hud-btn-primary">
               <Plus size={14} className="inline -mt-0.5 mr-1" />
               Hinzufügen
             </button>

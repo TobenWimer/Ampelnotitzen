@@ -70,6 +70,14 @@ function taskFields(input: Input): Partial<Task> {
   if ("status" in input) out.status = oneOf(input.status, TASK_STATUSES, "Status");
   if ("assignee" in input) out.assignee = oneOf(input.assignee, ASSIGNEES, "Wer");
   if ("note" in input) out.note = text(input.note, "Notiz", 4000, false);
+  if ("timeless" in input) out.timeless = input.timeless === true;
+  // Zeitlos und Datum schliessen sich aus
+  if (out.timeless) {
+    out.plannedDate = null;
+    out.dueDate = null;
+  } else if (out.plannedDate || out.dueDate) {
+    out.timeless = false;
+  }
   return out;
 }
 
@@ -81,10 +89,10 @@ export async function listAll(): Promise<{ projects: Project[]; tasks: Task[] }>
   const [p, t] = await Promise.all([projects().get(), tasks().get()]);
   return {
     projects: p.docs.map((d) => ({ ...(d.data() as Omit<Project, "id">), id: d.id })).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    // plannedDate fehlt bei Aufgaben, die vor Einfuehrung des Felds angelegt wurden
+    // plannedDate und timeless fehlen bei Aufgaben, die vor Einfuehrung der Felder angelegt wurden
     tasks: t.docs.map((d) => {
       const data = d.data() as Omit<Task, "id">;
-      return { ...data, plannedDate: data.plannedDate ?? null, id: d.id };
+      return { ...data, plannedDate: data.plannedDate ?? null, timeless: data.timeless ?? false, id: d.id };
     }),
   };
 }
@@ -135,6 +143,7 @@ export async function createTask(actor: Assignee, projectId: string, input: Inpu
     hours: null,
     plannedDate: null,
     dueDate: null,
+    timeless: false,
     priority: "mittel",
     status: "offen",
     assignee: "timon",

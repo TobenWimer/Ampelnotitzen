@@ -28,6 +28,7 @@ export type Task = {
   hours: number | null;
   plannedDate: string | null; // an diesem Tag machen
   dueDate: string | null; // bis dann fertig (Frist)
+  timeless: boolean; // bewusst ohne Termin, soll nie eingeplant werden (anders als "noch nicht geplant")
   priority: Priority;
   status: TaskStatus;
   assignee: Assignee;
