@@ -14,6 +14,7 @@ import {
   ClipboardList,
   FolderOpen,
   Bot,
+  ListChecks,
 } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -74,18 +75,28 @@ const modules: Module[] = [
   },
 ];
 
-// Nur fuer den Besitzer sichtbar. Das ist reine Kosmetik: die echte Sperre sitzt in den Jarvis-API-Routen
+// Nur fuer den Besitzer sichtbar. Das ist reine Kosmetik: die echte Sperre sitzt in den API-Routen
 // (requireOwner). Wir fragen deshalb den Ping-Endpunkt, statt die Besitzer-uid in den Browser zu legen.
-const jarvisModule: Module = {
-  key: "jarvis",
-  title: "Aurora",
-  desc: "Deine KI-Assistentin. Fragen, Kalender, Wetter, Recherche.",
-  href: "/jarvis",
-  icon: Bot,
-  accent: "#f87171",
-};
+const ownerModules: Module[] = [
+  {
+    key: "projekte",
+    title: "Projekte",
+    desc: "Aufgaben, Fristen und Fortschritt. Dein Arbeitsraum mit Claude.",
+    href: "/projekte",
+    icon: ListChecks,
+    accent: "#fb923c",
+  },
+  {
+    key: "jarvis",
+    title: "Aurora",
+    desc: "Deine KI-Assistentin. Fragen, Kalender, Wetter, Recherche.",
+    href: "/jarvis",
+    icon: Bot,
+    accent: "#f87171",
+  },
+];
 
-function useIsJarvisOwner(): boolean {
+function useIsOwner(): boolean {
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
     return onAuthStateChanged(auth, async (user) => {
@@ -225,7 +236,7 @@ function Header() {
 }
 
 export default function Home() {
-  const isJarvisOwner = useIsJarvisOwner();
+  const isOwner = useIsOwner();
   return (
     <Protected>
       <main className="min-h-screen hud-bg text-cyan-50 flex flex-col relative overflow-hidden font-mono">
@@ -236,7 +247,7 @@ export default function Home() {
             {modules.map((m) => (
               <Card key={m.key} m={m} />
             ))}
-            {isJarvisOwner && <Card m={jarvisModule} />}
+            {isOwner && ownerModules.map((m) => <Card key={m.key} m={m} />)}
           </div>
         </div>
         <HudFooter />
