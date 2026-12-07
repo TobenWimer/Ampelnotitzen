@@ -9,6 +9,7 @@ import {
   CATEGORIES,
   CATEGORY_COLOR,
   CATEGORY_LABEL,
+  dateLabels,
   formatDate,
   statsOf,
   todayZurich,
@@ -47,7 +48,7 @@ function Tile({ project, tasks, today }: { project: Project; tasks: Task[]; toda
         {s.next && (
           <p className="mt-1 text-xs text-cyan-200/40 truncate">
             nächstes: {s.next.title}
-            {s.next.dueDate ? `, ${formatDate(s.next.dueDate)}` : ""}
+            {dateLabels(s.next).length > 0 ? `, ${dateLabels(s.next)[0]}` : ""}
           </p>
         )}
         {s.overdue > 0 && <p className="mt-1 text-xs text-rose-300">{s.overdue} überfällig</p>}

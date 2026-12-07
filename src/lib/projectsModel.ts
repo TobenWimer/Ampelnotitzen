@@ -26,7 +26,8 @@ export type Task = {
   projectId: string;
   title: string;
   hours: number | null;
-  dueDate: string | null;
+  plannedDate: string | null; // an diesem Tag machen
+  dueDate: string | null; // bis dann fertig (Frist)
   priority: Priority;
   status: TaskStatus;
   assignee: Assignee;
@@ -60,6 +61,17 @@ export function todayZurich(): string {
 export const weightOf = (t: Task) => t.hours ?? 1;
 export const isOverdue = (t: Task, today: string) => t.status !== "erledigt" && !!t.dueDate && t.dueDate < today;
 
+// Das Datum, das zuerst kommt: geplanter Tag oder Frist
+export function nextDate(t: Task): string | null {
+  if (t.plannedDate && t.dueDate) return t.plannedDate < t.dueDate ? t.plannedDate : t.dueDate;
+  return t.plannedDate ?? t.dueDate;
+}
+
+// "am Di., 08.12." bzw. "bis Fr., 11.12." fuer die Anzeige
+export function dateLabels(t: Task): string[] {
+  return [t.plannedDate ? `am ${formatDate(t.plannedDate)}` : null, t.dueDate ? `bis ${formatDate(t.dueDate)}` : null].filter((x): x is string => !!x);
+}
+
 // Offene zuerst (ueberfaellig, dann Datum, dann Prioritaet), Erledigte ans Ende
 export function sortTasks(tasks: Task[], today: string): Task[] {
   return [...tasks].sort((a, b) => {
@@ -67,7 +79,7 @@ export function sortTasks(tasks: Task[], today: string): Task[] {
     if (done) return done;
     const overdue = Number(isOverdue(b, today)) - Number(isOverdue(a, today));
     if (overdue) return overdue;
-    const date = (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
+    const date = (nextDate(a) ?? "9999").localeCompare(nextDate(b) ?? "9999");
     if (date) return date;
     const prio = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
     if (prio) return prio;

@@ -64,7 +64,8 @@ function taskFields(input: Input): Partial<Task> {
   const out: Partial<Task> = {};
   if ("title" in input) out.title = text(input.title, "Titel", 200, true);
   if ("hours" in input) out.hours = hoursOrNull(input.hours);
-  if ("dueDate" in input) out.dueDate = dateOrNull(input.dueDate, "Datum");
+  if ("plannedDate" in input) out.plannedDate = dateOrNull(input.plannedDate, "Geplant am");
+  if ("dueDate" in input) out.dueDate = dateOrNull(input.dueDate, "Fällig bis");
   if ("priority" in input) out.priority = oneOf(input.priority, PRIORITIES, "Priorität");
   if ("status" in input) out.status = oneOf(input.status, TASK_STATUSES, "Status");
   if ("assignee" in input) out.assignee = oneOf(input.assignee, ASSIGNEES, "Wer");
@@ -80,7 +81,11 @@ export async function listAll(): Promise<{ projects: Project[]; tasks: Task[] }>
   const [p, t] = await Promise.all([projects().get(), tasks().get()]);
   return {
     projects: p.docs.map((d) => ({ ...(d.data() as Omit<Project, "id">), id: d.id })).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    tasks: t.docs.map((d) => ({ ...(d.data() as Omit<Task, "id">), id: d.id })),
+    // plannedDate fehlt bei Aufgaben, die vor Einfuehrung des Felds angelegt wurden
+    tasks: t.docs.map((d) => {
+      const data = d.data() as Omit<Task, "id">;
+      return { ...data, plannedDate: data.plannedDate ?? null, id: d.id };
+    }),
   };
 }
 
@@ -128,6 +133,7 @@ export async function createTask(actor: Assignee, projectId: string, input: Inpu
   if (!project.exists) throw new ProjectInputError("Projekt nicht gefunden");
   const fields = taskFields({
     hours: null,
+    plannedDate: null,
     dueDate: null,
     priority: "mittel",
     status: "offen",
